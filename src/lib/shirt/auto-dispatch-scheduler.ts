@@ -1,5 +1,6 @@
 import sql from "@/lib/database/client";
 import { ensureSchema } from "@/lib/database/ensure-schema";
+import { getEffectiveSafeguards } from "@/lib/safeguards";
 import { dispatchShirtOrder } from "@/lib/shirt/dispatch";
 import { ORDER_STATUS_PENDING, SHIRT_SKU_PREFIX } from "@/lib/shop";
 
@@ -39,6 +40,10 @@ async function findDueOrders(): Promise<PendingOrderRow[]> {
 }
 
 async function runTick() {
+  if (!(await getEffectiveSafeguards(null)).shirtOrderingEnabled) {
+    return;
+  }
+
   const startedAt = Date.now();
   const due = await findDueOrders();
 

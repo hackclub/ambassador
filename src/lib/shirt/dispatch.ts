@@ -3,6 +3,7 @@ import { setLatestApplicationTshirtSentForUser } from "@/lib/applications/review
 import sql from "@/lib/database/client";
 import {
   ORDER_STATUS_APPROVED,
+  ORDER_STATUS_FAILED,
   ORDER_STATUS_PENDING,
   SHIRT_SKU_PREFIX,
 } from "@/lib/shop";
@@ -128,13 +129,21 @@ export async function dispatchShirtOrder({
         : error instanceof Error
           ? error.message
           : "unknown error";
+    // 4xx means mail rejected the order itself, so retrying won't help. 429 and 5xx stay pending.
+    const rejected =
+      error instanceof WarehouseApiError &&
+      error.status >= 400 &&
+      error.status < 500 &&
+      error.status !== 429;
 
     await sql`
       UPDATE orders
-      SET internal_fail_reason = ${message},
+      SET status = ${rejected ? ORDER_STATUS_FAILED : ORDER_STATUS_PENDING},
+          internal_fail_reason = ${message},
           updated_at = NOW()
-      WHERE id = ${orderId}
+      WHERE id = ${orderId} AND status = ${ORDER_STATUS_PENDING}
     `;
+    if (rejected) clearCachedWarehouseStats();
 
     return { kind: "warehouse_failed", message };
   }
